@@ -97,7 +97,10 @@ impl RunLoop {
             let needs_vector_catch = catch_hardfault || catch_reset || catch_svc || catch_hlt;
 
             if needs_vector_catch {
-                if !core.core_halted()? {
+                // A Cortex-M keeps its vector catches in DEMCR, which can be written while the
+                // core runs. Halting it here would stop the application for the rest of the
+                // setup, RTT included, which over a slow probe takes most of a second.
+                if !core.core_type().is_cortex_m() && !core.core_halted()? {
                     core.halt(Duration::from_millis(100))?;
                 }
 
