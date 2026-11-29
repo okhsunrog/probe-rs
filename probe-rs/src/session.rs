@@ -1125,25 +1125,35 @@ impl Session {
     }
 
     /// Clears all hardware breakpoints on all cores
+    ///
+    /// Cortex-M breakpoint units are memory mapped and change while the core runs, so a target
+    /// with only Cortex-M cores is not halted. Other targets are halted for the duration.
     pub fn clear_all_hw_breakpoints(&mut self) -> Result<(), Error> {
-        self.halted_access(|session| {
-            { 0..session.cores.len() }.try_for_each(|core| {
-                tracing::info!("Clearing breakpoints for core {core}");
+        if self
+            .list_cores()
+            .iter()
+            .all(|(_, core_type)| core_type.is_cortex_m())
+        {
+            return Self::clear_hw_breakpoints_of_all_cores(self);
+        }
+        self.halted_access(Self::clear_hw_breakpoints_of_all_cores)
+    }
 
-                match session.core(core) {
-                    Ok(mut core) => core.clear_all_hw_breakpoints(),
-                    Err(Error::CoreDisabled(_)) => Ok(()),
-                    Err(Error::Riscv(
-                        crate::architecture::riscv::communication_interface::RiscvError::Timeout,
-                    )) => {
-                        tracing::warn!(
-                            "Core {core} attach or breakpoint clear timed out, skipping"
-                        );
-                        Ok(())
-                    }
-                    Err(err) => Err(err),
+    fn clear_hw_breakpoints_of_all_cores(&mut self) -> Result<(), Error> {
+        { 0..self.cores.len() }.try_for_each(|core| {
+            tracing::info!("Clearing breakpoints for core {core}");
+
+            match self.core(core) {
+                Ok(mut core) => core.clear_all_hw_breakpoints(),
+                Err(Error::CoreDisabled(_)) => Ok(()),
+                Err(Error::Riscv(
+                    crate::architecture::riscv::communication_interface::RiscvError::Timeout,
+                )) => {
+                    tracing::warn!("Core {core} attach or breakpoint clear timed out, skipping");
+                    Ok(())
                 }
-            })
+                Err(err) => Err(err),
+            }
         })
     }
 
