@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{Error, MemoryInterface};
+use crate::{Error, MemoryInterface, Session};
 
 use crate::architecture::riscv::{
     communication_interface::RiscvCommunicationInterface, sequences::RiscvDebugSequence,
@@ -118,7 +118,8 @@ impl RiscvDebugSequence for Bl70x {
             interface.write_csr(0x7b0, dcsr | (1 << 15))?;
             let mstatus = interface.read_csr_progbuf(0x300)?;
             interface.write_csr(0x300, mstatus & !8)?;
-            // Flash boot replaces this with a reset stub (prepare_running_on_flash).
+            // Flash boot replaces this with a reset stub (prepare_running_on_flash);
+            // RAM boot uses the ELF entry point.
             interface.write_csr(0x7b1, 0x2100_0000)?;
             Ok(())
         })();
@@ -129,5 +130,23 @@ impl RiscvDebugSequence for Bl70x {
             let _ = interface.write_word_32(RSV1, saved[2]);
         }
         result
+    }
+
+    fn supports_ram_boot(&self) -> bool {
+        true
+    }
+
+    fn prepare_running_on_ram(
+        &self,
+        session: &mut Session,
+        entry: u64,
+        core_id: usize,
+    ) -> Result<(), Error> {
+        if entry & 1 != 0 || !(0x2201_0000..0x2202_e000).contains(&entry) {
+            return Err(Error::Other(format!("Invalid BL70x RAM entry {entry:#x}")));
+        }
+        let mut core = session.core(core_id)?;
+        core.write_core_reg(core.program_counter(), entry)?;
+        Ok(())
     }
 }
