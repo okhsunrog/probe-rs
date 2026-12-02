@@ -16,6 +16,19 @@ use crate::flashing::{DebugFlashSequence, FlashCompare, FlashError};
 ///
 /// Should be implemented on a custom handle for chips that require special sequence code.
 pub trait RiscvDebugSequence: Send + Sync + Debug {
+    /// Re-establish debug access after resuming a sequence-specific reset stub.
+    fn on_resume(&self, _interface: &mut RiscvCommunicationInterface) -> Result<(), crate::Error> {
+        Ok(())
+    }
+
+    /// Called after reset-and-halt, before resuming the normal flash boot path.
+    fn prepare_running_on_flash(
+        &self,
+        _interface: &mut RiscvCommunicationInterface,
+    ) -> Result<(), crate::Error> {
+        Ok(())
+    }
+
     /// Executed when the probe establishes a connection to the target.
     fn on_connect(&self, _interface: &mut RiscvCommunicationInterface) -> Result<(), crate::Error> {
         Ok(())
